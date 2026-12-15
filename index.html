@@ -3889,7 +3889,8 @@ function openModal(type,prefill={}){
       <div class="form-row"><div class="form-group"><label class="form-label">Date</label><input type="date" class="form-input" id="se_date" value="${todayStr()}"></div><div class="form-group"><label class="form-label">Amount</label><input type="number" class="form-input" id="se_amount" placeholder="25000"></div></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Category / Work Type</label><select class="form-select" id="se_category_mode" onchange="toggleSiteNew('category')"><option value="">Select</option>${catOptions}<option value="__new">+ Add New</option></select><input class="form-input" id="se_category_new" placeholder="Plumber, Electrician, Tiles..." style="margin-top:8px"></div><div class="form-group"><label class="form-label">Paid To</label><select class="form-select" id="se_paidTo_mode" onchange="toggleSiteNew('paidTo')"><option value="">Select</option>${vendorOptions}<option value="__new">+ Add New</option></select><input class="form-input" id="se_paidTo_new" placeholder="Raju plumber, supplier..." style="margin-top:8px"></div></div>
       <div class="form-group"><label class="form-label">Note</label><textarea class="form-textarea" id="se_note" placeholder="Material, labour, advance..."></textarea></div>
-      <button class="submit-btn" onclick="saveSiteEntry(${site.id},'${prefill.kind}')">Save</button>
+      ${_seProofH('')}
+      <button class="submit-btn" onclick="saveSiteEntry(${site.id},'${prefill.kind}',this)">Save</button>
       <button class="cancel-btn" onclick="closeModal()">Cancel</button>`;
   }
   else if(type==='editSiteEntry'){
@@ -3902,7 +3903,8 @@ function openModal(type,prefill={}){
       <div class="form-row"><div class="form-group"><label class="form-label">Date</label><input type="date" class="form-input" id="se_date" value="${entry.date}"></div><div class="form-group"><label class="form-label">Amount</label><input type="number" class="form-input" id="se_amount" value="${entry.amount||''}"></div></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Category / Work Type</label><select class="form-select" id="se_category_mode" onchange="toggleSiteNew('category')"><option value="">Select</option>${cats.map(x=>`<option value="${x}" ${cleanTitle(entry.category)===x?'selected':''}>${x}</option>`).join('')}<option value="__new">+ Add New</option></select><input class="form-input ${(entry.category&&cats.includes(cleanTitle(entry.category)))?'hidden':''}" id="se_category_new" placeholder="Plumber, Electrician, Tiles..." style="margin-top:8px" value="${entry.category||''}"></div><div class="form-group"><label class="form-label">Paid To</label><select class="form-select" id="se_paidTo_mode" onchange="toggleSiteNew('paidTo')"><option value="">Select</option>${vendors.map(x=>`<option value="${x}" ${cleanTitle(entry.paidTo)===x?'selected':''}>${x}</option>`).join('')}<option value="__new">+ Add New</option></select><input class="form-input ${(entry.paidTo&&vendors.includes(cleanTitle(entry.paidTo)))?'hidden':''}" id="se_paidTo_new" placeholder="Raju plumber, supplier..." style="margin-top:8px" value="${entry.paidTo||''}"></div></div>
       <div class="form-group"><label class="form-label">Note</label><textarea class="form-textarea" id="se_note" placeholder="Material, labour, advance...">${entry.note||''}</textarea></div>
-      <button class="submit-btn" onclick="saveEditSiteEntry(${site.id},'${prefill.kind}',${entry.id})">Update</button>
+      ${_seProofH(entry.proof||'')}
+      <button class="submit-btn" onclick="saveEditSiteEntry(${site.id},'${prefill.kind}',${entry.id},this)">Update</button>
       <button class="cancel-btn" style="background:var(--redbg);color:var(--red);border-color:var(--redborder)" onclick="deleteSiteEntry(${site.id},'${prefill.kind}',${entry.id})">Delete</button>
       <button class="cancel-btn" onclick="closeModal()">Cancel</button>`;
   }
@@ -4582,8 +4584,8 @@ function renderSites(){
     const categoryChips=sumBy(expenses,'category').slice(0,4).map(([k,v])=>`<span class="site-chip">${k}: ${money(v)}</span>`).join('');
     const vendorChips=sumBy(expenses,'paidTo').slice(0,4).map(([k,v])=>`<span class="site-chip">${k}: ${money(v)}</span>`).join('');
     const filters=`<div class="site-filter-row"><select class="mini-select" id="sf_cat_${site.id}" onchange="setSiteFilter(${site.id})"><option value="all">All Categories</option>${cats.map(c=>`<option value="${c}" ${catFilter===c?'selected':''}>${c}</option>`).join('')}</select><select class="mini-select" id="sf_vendor_${site.id}" onchange="setSiteFilter(${site.id})"><option value="all">All Paid To</option>${vendors.map(v=>`<option value="${v}" ${vendorFilter===v?'selected':''}>${v}</option>`).join('')}</select></div>`;
-    const expenseEntries=visibleExpenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.category?cleanTitle(e.category):'',e.paidTo?'Paid to '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Expense';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--accent);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions"><button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'expenses',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'expenses',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No expenses match this filter.</div>`;
-    const paymentEntries=payments.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.paidTo?'From '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Payment';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--green);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions"><button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'payments',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'payments',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No entries yet.</div>`;
+    const expenseEntries=visibleExpenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.category?cleanTitle(e.category):'',e.paidTo?'Paid to '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Expense';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--accent);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions">${e.proof?`<button class="mini-btn edit" onclick="viewSiteProof('${e.proof}')">📎 Proof</button>`:''}<button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'expenses',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'expenses',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No expenses match this filter.</div>`;
+    const paymentEntries=payments.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.paidTo?'From '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Payment';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--green);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions">${e.proof?`<button class="mini-btn edit" onclick="viewSiteProof('${e.proof}')">📎 Proof</button>`:''}<button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'payments',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'payments',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No entries yet.</div>`;
     return`<div class="site-card"><div class="site-top"><div><div class="site-name">${site.name}</div><div class="site-loc">📍 ${site.location||'—'}${site.clientName?' · '+site.clientName:''}</div></div><div class="site-badge">${site.status||'In Progress'}</div></div><div class="site-money"><div class="site-money-box" onclick="toggleSitePanel(${site.id},'expenses')"><div class="site-money-val r">${money(exp)}</div><div class="site-money-lbl">Expenses</div><div class="site-toggle-hint">${showExpenses?'Hide entries':'Tap to open'}</div></div><div class="site-money-box" onclick="toggleSitePanel(${site.id},'payments')"><div class="site-money-val g">${money(pay)}</div><div class="site-money-lbl">Payments</div><div class="site-toggle-hint">${showPayments?'Hide entries':'Tap to open'}</div></div></div>${showExpenses?(categoryChips||vendorChips?`<div class="site-summary">${categoryChips}${vendorChips}</div>`:''):''}${showExpenses?filters:''}${showExpenses?`<div class="site-section"><div class="site-section-title">Expenses ${visibleExpenses.length!==expenses.length?`(${money(visibleExpenses.reduce((a,e)=>a+Number(e.amount||0),0))})`:''}</div>${expenseEntries}</div>`:''}${showPayments?`<div class="site-section"><div class="site-section-title">Payments</div>${paymentEntries}</div>`:''}<div class="site-actions"><button class="site-btn exp" onclick="openModal('siteEntry',{siteId:${site.id},kind:'expenses'})">+ Expense</button><button class="site-btn pay" onclick="openModal('siteEntry',{siteId:${site.id},kind:'payments'})">+ Payment</button><button class="site-btn share" onclick="shareSitePdf(${site.id})">📄 Share</button><button class="site-btn del" onclick="deleteSite(${site.id})">Delete Site</button></div></div>`;
   }).join('');
 }
@@ -4592,14 +4594,59 @@ function saveSite(){
   DB.ongoingSites.push(stampNew({id:Date.now(),name,clientName:document.getElementById('site_client').value,location:normalizeLocationName(document.getElementById('site_loc').value),status:document.getElementById('site_status').value,expenses:[],payments:[]}));
   save();closeModal();renderSites();showToast('Site added 🏗️');
 }
-function saveSiteEntry(siteId,kind){
+
+// ── Sites: screenshot / bill photo on an expense or payment (same storage as property photos: compressed,
+//    kept in propdesk_img, the entry keeps a short "@pimg:<id>" reference). The amount/date/UTR are read from it.
+let _seSel=null, _seKeep='';            // newly picked picture {full,thumb} · existing reference kept on edit
+function _seProofH(cur){
+  _seSel=null; _seKeep=cur||'';
+  setTimeout(()=>{ const b=document.getElementById('se_pfBox'); if(b)hydratePhotos(b); },60);
+  return `<div class="form-group"><label class="form-label">Screenshot / bill photo (optional)</label>
+    <input type="file" id="se_pf" accept="image/*" style="display:none" onchange="_sePick(this)">
+    <div id="se_pfBox">${_seBoxH()}</div>
+    <div id="se_ocr" style="display:none;font-size:12px;margin-top:6px;line-height:1.5"></div></div>`;
+}
+function _seBoxH(){
+  const has=_seSel||_seKeep;
+  if(!has)return `<button type="button" class="cancel-btn" style="margin:0;width:100%" onclick="document.getElementById('se_pf').click()">📎 Add screenshot / bill photo</button>`;
+  const img=_seSel?`src="${_seSel.thumb}"`:photoAttr(_seKeep,'t');
+  return `<div style="display:flex;align-items:center;gap:10px"><img ${img} onclick="_seView()" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:pointer">
+    <div style="flex:1;font-size:12px;color:var(--muted)">${_seSel?'New picture — saved with the entry':'Attached'} · tap to view</div>
+    <button type="button" class="mini-btn edit" onclick="document.getElementById('se_pf').click()">Change</button><button type="button" class="mini-btn del" onclick="_seSel=null;_seKeep='';_seRedraw()">Remove</button></div>`;
+}
+function _seRedraw(){ const b=document.getElementById('se_pfBox'); if(b){ b.innerHTML=_seBoxH(); hydratePhotos(b); } }
+async function _sePick(inp){
+  const file=inp.files&&inp.files[0]; inp.value=''; if(!file)return;
+  if(!/^image\//.test(file.type||'')){ showToast('Choose a picture (screenshot or photo)'); return; }
+  try{
+    const raw=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=()=>rej(new Error('read')); r.readAsDataURL(file); });
+    _seSel={full:await compressPhoto(raw),thumb:await thumbPhoto(raw)}; _seRedraw();
+  }catch(e){ showToast('Could not read that picture'); return; }
+  try{ ocrFill(file,{amt:'se_amount',date:'se_date',note:'se_note',status:'se_ocr'},todayStr()); }catch(e){}
+}
+async function _seView(){
+  const src=_seSel?_seSel.full:await photoSrc(_seKeep,'f'); if(!src){ showToast('Picture not available offline'); return; }
+  viewPhoto({src});
+}
+async function viewSiteProof(ref){ const src=await photoSrc(ref,'f'); if(!src){ showToast('Picture not available — check internet'); return; } viewPhoto({src}); }
+// upload a newly picked picture (if any) → the reference to keep on the entry, or null if the upload failed
+async function _seProofSave(btn){
+  if(!_seSel)return _seKeep||'';
+  const id='site_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  if(btn){ btn.disabled=true; btn.textContent='Uploading picture…'; }
+  try{ await _pimgPut(id,_seSel.full,_seSel.thumb); }catch(e){ if(btn){ btn.disabled=false; btn.textContent='Save'; } showToast('❌ Picture not uploaded — check internet and try again. Nothing saved.'); return null; }
+  _PIC['f:'+id]=_seSel.full; _PIC['t:'+id]=_seSel.thumb; _pdbPut('f:'+id,_seSel.full); _pdbPut('t:'+id,_seSel.thumb);
+  return PIMG+id;
+}
+async function saveSiteEntry(siteId,kind,btn){
   const site=DB.ongoingSites.find(s=>s.id===siteId);if(!site)return;
   if(!site[kind])site[kind]=[];
   const amount=Number(document.getElementById('se_amount').value||0);if(!amount){alert('Enter amount');return;}
-  site[kind].push(stampNew({id:Date.now(),date:document.getElementById('se_date').value,amount,category:getSiteSelectValue('category'),paidTo:getSiteSelectValue('paidTo'),note:document.getElementById('se_note').value}));
+  const proof=await _seProofSave(btn); if(proof===null)return;
+  site[kind].push(stampNew({id:Date.now(),date:document.getElementById('se_date').value,amount,category:getSiteSelectValue('category'),paidTo:getSiteSelectValue('paidTo'),note:document.getElementById('se_note').value,...(proof?{proof}:{})}));
   save();closeModal();renderSites();showToast('Entry saved');
 }
-function saveEditSiteEntry(siteId,kind,entryId){
+async function saveEditSiteEntry(siteId,kind,entryId,btn){
   const site=DB.ongoingSites.find(s=>s.id===siteId);if(!site||!site[kind])return;
   const entry=site[kind].find(x=>x.id===entryId);if(!entry)return;
   const amount=Number(document.getElementById('se_amount').value||0);if(!amount){alert('Enter amount');return;}
@@ -4608,6 +4655,7 @@ function saveEditSiteEntry(siteId,kind,entryId){
   entry.category=getSiteSelectValue('category');
   entry.paidTo=getSiteSelectValue('paidTo');
   entry.note=document.getElementById('se_note').value;
+  { const proof=await _seProofSave(btn); if(proof===null)return; if(proof)entry.proof=proof; else delete entry.proof; }
   stampUpdate(entry);
   save();closeModal();renderSites();showToast('Entry updated ✏️');
 }
