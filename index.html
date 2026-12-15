@@ -4542,12 +4542,52 @@ async function shareSitePdf(siteId){
   // Temporarily inject hidden inputs exportProjectData reads, then clean up
   function tmp(id,val){let el=document.getElementById(id);const created=!el;if(created){el=document.createElement('input');el.type='hidden';el.id=id;document.body.appendChild(el);}el.value=val;return created?el:null;}
   const h1=tmp('ex_site',String(siteId));
-  const h2=tmp('ex_from','');
-  const h3=tmp('ex_to','');
+  const rg=siteRangeGet(siteId);
+  const h2=tmp('ex_from',rg.from||'');
+  const h3=tmp('ex_to',rg.to||'');
   await exportProjectData('pdf');
   [h1,h2,h3].forEach(el=>{if(el)el.remove();});
 }
 function setSiteFilter(siteId){renderSites();}
+// ── Sites: period picker — same site, new job months later: show / share only the chosen dates.
+//    Only a view filter (kept on this phone); entries themselves are never changed.
+let _siteRange={};
+try{ _siteRange=JSON.parse(localStorage.getItem('pd_siteRange')||'{}')||{}; }catch(e){ _siteRange={}; }
+function siteRangeGet(id){ return _siteRange[id]||{}; }
+function _inSiteRange(e,rg){ return !rg.from&&!rg.to?true:inDateRange(e.date,rg.from,rg.to); }
+function _siteRangeSave(){ try{ localStorage.setItem('pd_siteRange',JSON.stringify(_siteRange)); }catch(e){} }
+function siteRangeSet(id,from,to){
+  if(from&&to&&from>to){ const t=from; from=to; to=t; }
+  if(!from&&!to) delete _siteRange[id]; else _siteRange[id]={from:from||'',to:to||''};
+  _siteRangeSave(); renderSites();
+}
+// start of the latest job = first entry after a gap of 60+ days with no entries (null if no such gap)
+function siteLatestJobStart(site){
+  const ds=[...(site.expenses||[]),...(site.payments||[])].map(e=>e.date).filter(Boolean).sort();
+  let start=null;
+  for(let i=1;i<ds.length;i++){ if((new Date(ds[i])-new Date(ds[i-1]))/864e5>=60) start=ds[i]; }
+  return start;
+}
+function siteRangeBarH(site,rg){
+  const on=!!(rg.from||rg.to), id=site.id;
+  const all=[...(site.expenses||[]),...(site.payments||[])];
+  const hidden=on?all.filter(e=>!_inSiteRange(e,rg)).length:0;
+  const job=siteLatestJobStart(site);
+  const chip=(lbl,act,click)=>`<button type="button" class="mini-btn ${act?'edit':''}" style="${act?'background:var(--accent);color:#fff;border-color:var(--accent)':''}" onclick="${click}">${lbl}</button>`;
+  const jobOn=on&&job&&rg.from===job&&!rg.to;
+  return `<div style="margin:8px 0 2px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+    <span style="font-size:12px;color:var(--muted);font-weight:700">📅 Period:</span>
+    ${chip('All dates',!on,`siteRangeSet(${id},'','')`)}
+    ${job?chip('Latest job (from '+fmtDate(job)+')',jobOn,`siteRangeSet(${id},'${job}','')`):''}
+    ${chip('Pick dates',on&&!jobOn,`document.getElementById('srb_${id}').style.display='flex'`)}
+  </div>
+  <div id="srb_${id}" style="display:${on&&!jobOn?'flex':'none'};gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0">
+    <input type="date" class="mini-select" id="srf_${id}" value="${rg.from||''}" onchange="siteRangeSet(${id},this.value,document.getElementById('srt_${id}').value)" style="flex:1;min-width:130px">
+    <span style="font-size:12px;color:var(--muted)">to</span>
+    <input type="date" class="mini-select" id="srt_${id}" value="${rg.to||''}" onchange="siteRangeSet(${id},document.getElementById('srf_${id}').value,this.value)" style="flex:1;min-width:130px">
+  </div>
+  ${on?`<div style="font-size:12px;color:var(--accent);font-weight:700;margin:2px 0 4px">Showing ${rg.from?fmtDate(rg.from):'start'} → ${rg.to?fmtDate(rg.to):'today'} · ${hidden} older/other entr${hidden===1?'y':'ies'} hidden · 📄 Share uses these dates</div>`:''}`;
+}
 function toggleSitePanel(siteId,kind){
   const key=`${siteId}:${kind}`;
   siteExpanded[key]=!siteExpanded[key];
@@ -4570,10 +4610,11 @@ function renderSites(){
   const el=document.getElementById('siteList');if(!el)return;
   if(!DB.ongoingSites.length){el.innerHTML=`<div class="empty"><div class="emo">🏗️</div><p>No ongoing renovation sites yet.</p></div>`;return;}
   el.innerHTML=DB.ongoingSites.map(site=>{
-    const expenses=site.expenses||[];
-    const payments=site.payments||[];
+    const rg=siteRangeGet(site.id);
+    const expenses=(site.expenses||[]).filter(e=>_inSiteRange(e,rg));
+    const payments=(site.payments||[]).filter(e=>_inSiteRange(e,rg));
     const exp=expenses.reduce((a,e)=>a+Number(e.amount||0),0);
-    const pay=(site.payments||[]).reduce((a,e)=>a+Number(e.amount||0),0);
+    const pay=payments.reduce((a,e)=>a+Number(e.amount||0),0);
     const showExpenses=!!siteExpanded[`${site.id}:expenses`];
     const showPayments=!!siteExpanded[`${site.id}:payments`];
     const catFilter=siteFilterValue(site.id,'cat');
@@ -4586,7 +4627,7 @@ function renderSites(){
     const filters=`<div class="site-filter-row"><select class="mini-select" id="sf_cat_${site.id}" onchange="setSiteFilter(${site.id})"><option value="all">All Categories</option>${cats.map(c=>`<option value="${c}" ${catFilter===c?'selected':''}>${c}</option>`).join('')}</select><select class="mini-select" id="sf_vendor_${site.id}" onchange="setSiteFilter(${site.id})"><option value="all">All Paid To</option>${vendors.map(v=>`<option value="${v}" ${vendorFilter===v?'selected':''}>${v}</option>`).join('')}</select></div>`;
     const expenseEntries=visibleExpenses.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.category?cleanTitle(e.category):'',e.paidTo?'Paid to '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Expense';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--accent);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions">${e.proof?`<button class="mini-btn edit" onclick="viewSiteProof('${e.proof}')">📎 Proof</button>`:''}<button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'expenses',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'expenses',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No expenses match this filter.</div>`;
     const paymentEntries=payments.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>{const parts=[e.note,e.paidTo?'From '+cleanTitle(e.paidTo):''].filter(Boolean);const title=parts[0]||'Payment';const sub=parts.slice(1).join(' · ');return`<div class="site-entry"><div><div class="site-entry-note">${title}</div>${sub?`<div class="site-entry-date" style="color:var(--green);font-weight:700">${sub}</div>`:''}<div class="site-entry-date">${fmtDate(e.date)}</div><div class="site-entry-actions">${e.proof?`<button class="mini-btn edit" onclick="viewSiteProof('${e.proof}')">📎 Proof</button>`:''}<button class="mini-btn edit" onclick="openModal('editSiteEntry',{siteId:${site.id},kind:'payments',entryId:${e.id}})">Edit</button><button class="mini-btn del" onclick="deleteSiteEntry(${site.id},'payments',${e.id})">Delete</button></div></div><div class="site-entry-amt">${money(e.amount)}</div></div>`;}).join('')||`<div style="font-size:12px;color:var(--muted)">No entries yet.</div>`;
-    return`<div class="site-card"><div class="site-top"><div><div class="site-name">${site.name}</div><div class="site-loc">📍 ${site.location||'—'}${site.clientName?' · '+site.clientName:''}</div></div><div class="site-badge">${site.status||'In Progress'}</div></div><div class="site-money"><div class="site-money-box" onclick="toggleSitePanel(${site.id},'expenses')"><div class="site-money-val r">${money(exp)}</div><div class="site-money-lbl">Expenses</div><div class="site-toggle-hint">${showExpenses?'Hide entries':'Tap to open'}</div></div><div class="site-money-box" onclick="toggleSitePanel(${site.id},'payments')"><div class="site-money-val g">${money(pay)}</div><div class="site-money-lbl">Payments</div><div class="site-toggle-hint">${showPayments?'Hide entries':'Tap to open'}</div></div></div>${showExpenses?(categoryChips||vendorChips?`<div class="site-summary">${categoryChips}${vendorChips}</div>`:''):''}${showExpenses?filters:''}${showExpenses?`<div class="site-section"><div class="site-section-title">Expenses ${visibleExpenses.length!==expenses.length?`(${money(visibleExpenses.reduce((a,e)=>a+Number(e.amount||0),0))})`:''}</div>${expenseEntries}</div>`:''}${showPayments?`<div class="site-section"><div class="site-section-title">Payments</div>${paymentEntries}</div>`:''}<div class="site-actions"><button class="site-btn exp" onclick="openModal('siteEntry',{siteId:${site.id},kind:'expenses'})">+ Expense</button><button class="site-btn pay" onclick="openModal('siteEntry',{siteId:${site.id},kind:'payments'})">+ Payment</button><button class="site-btn share" onclick="shareSitePdf(${site.id})">📄 Share</button><button class="site-btn del" onclick="deleteSite(${site.id})">Delete Site</button></div></div>`;
+    return`<div class="site-card"><div class="site-top"><div><div class="site-name">${site.name}</div><div class="site-loc">📍 ${site.location||'—'}${site.clientName?' · '+site.clientName:''}</div></div><div class="site-badge">${site.status||'In Progress'}</div></div>${siteRangeBarH(site,rg)}<div class="site-money"><div class="site-money-box" onclick="toggleSitePanel(${site.id},'expenses')"><div class="site-money-val r">${money(exp)}</div><div class="site-money-lbl">Expenses</div><div class="site-toggle-hint">${showExpenses?'Hide entries':'Tap to open'}</div></div><div class="site-money-box" onclick="toggleSitePanel(${site.id},'payments')"><div class="site-money-val g">${money(pay)}</div><div class="site-money-lbl">Payments</div><div class="site-toggle-hint">${showPayments?'Hide entries':'Tap to open'}</div></div></div>${showExpenses?(categoryChips||vendorChips?`<div class="site-summary">${categoryChips}${vendorChips}</div>`:''):''}${showExpenses?filters:''}${showExpenses?`<div class="site-section"><div class="site-section-title">Expenses ${visibleExpenses.length!==expenses.length?`(${money(visibleExpenses.reduce((a,e)=>a+Number(e.amount||0),0))})`:''}</div>${expenseEntries}</div>`:''}${showPayments?`<div class="site-section"><div class="site-section-title">Payments</div>${paymentEntries}</div>`:''}<div class="site-actions"><button class="site-btn exp" onclick="openModal('siteEntry',{siteId:${site.id},kind:'expenses'})">+ Expense</button><button class="site-btn pay" onclick="openModal('siteEntry',{siteId:${site.id},kind:'payments'})">+ Payment</button><button class="site-btn share" onclick="shareSitePdf(${site.id})">📄 Share</button><button class="site-btn del" onclick="deleteSite(${site.id})">Delete Site</button></div></div>`;
   }).join('');
 }
 function saveSite(){
